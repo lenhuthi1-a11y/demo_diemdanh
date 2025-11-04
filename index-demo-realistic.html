@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Điểm danh AI — Demo (Realistic)</title>
+
+<!-- Tailwind CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Font Awesome -->
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+
+<style>
+  :root { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { background:#0b1220; color:#e6eef8; }
+  #video-container{ position:relative; width:100%; max-width:960px; margin:0 auto; border-radius:12px; overflow:hidden; background:#000; }
+  video{ display:block; width:100%; height:auto; }
+  canvas{ position:absolute; left:0; top:0; pointer-events:none; }
+  .status-pill{ display:inline-block;padding:.25rem .6rem;border-radius:999px;font-weight:700;font-size:.8rem;}
+  .status-ontime{ color:#064e3b;background:rgba(134,239,172,.12); border:1px solid rgba(34,197,94,.25) }
+  .status-late{ color:#78350f;background:rgba(250,204,21,.08); border:1px solid rgba(245,158,11,.12) }
+  .btn{ padding:.5rem .8rem; border-radius:.6rem; font-weight:700; display:inline-flex; gap:.5rem; align-items:center; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-8">
+
+  <header class="w-full max-w-6xl px-6 mb-6">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center shadow-lg">
+          <i class="fa-solid fa-id-badge text-white text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Điểm danh AI — Demo (Realistic)</h1>
+          <p class="text-sm text-gray-300 mt-1">Web demo client-side — Webcam + Giả lập nhận diện nhiều người</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="text-xs text-gray-300">Phiên: <strong id="headerSession">Môn: Hệ thống thông tin • Lớp: 51K27.1</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full max-w-6xl px-6 grid lg:grid-cols-3 gap-6">
+
+    <!-- Left: camera + overlay -->
+    <section class="lg:col-span-2 space-y-4">
+      <div id="video-container" class="mx-auto">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="btnStart" class="btn bg-gradient-to-r from-blue-600 to-teal-500 text-white shadow"> <i class="fa-solid fa-video"></i> Start</button>
+        <button id="btnPause" class="btn bg-gray-800 text-gray-200 border border-gray-700"> <i class="fa-solid fa-pause"></i> Pause</button>
+        <button id="btnReset" class="btn bg-red-600 text-white"> <i class="fa-solid fa-rotate-left"></i> Reset</button>
+        <button id="btnExport" class="btn bg-green-600 text-white ml-auto"> <i class="fa-solid fa-file-csv"></i> Export CSV</button>
+      </div>
+
+      <!-- Controls -->
+      <div class="grid grid-cols-2 gap-3 mt-2">
+        <label class="bg-gray-900/60 border border-gray-800 rounded p-3 flex flex-col">
+          <span class="text-xs text-gray-400">Tốc độ nhận diện (ms)</span>
+          <input id="detectionInterval" type="range" min="300" max="3000" step="100" value="1200">
+          <div class="text-sm text-gray-300 mt-1">Giá trị: <span id="detVal">1200</span> ms</div>
+        </label>
+
+        <label class="bg-gray-900/60 border border-gray-800 rounded p-3 flex flex-col">
+          <span class="text-xs text-gray-400">Tỉ lệ xuất hiện cùng lúc (%)</span>
+          <input id="concurrency" type="range" min="1" max="100" step="1" value="40">
+          <div class="text-sm text-gray-300 mt-1">Giá trị: <span id="conVal">40</span>%</div>
+        </label>
+
+        <label class="bg-gray-900/60 border border-gray-800 rounded p-3 flex flex-col">
+          <span class="text-xs text-gray-400">Tỉ lệ Unknown (%)</span>
+          <input id="unknownRate" type="range" min="0" max="100" step="1" value="15">
+          <div class="text-sm text-gray-300 mt-1">Giá trị: <span id="unkVal">15</span>%</div>
+        </label>
+
+        <label class="bg-gray-900/60 border border-gray-800 rounded p-3 flex flex-col">
+          <span class="text-xs text-gray-400">Thời gian bắt đầu lớp</span>
+          <input id="classStart" type="datetime-local" class="mt-2 p-2 bg-gray-800 border border-gray-700 rounded text-gray-100">
+          <div class="text-xs text-gray-400 mt-1">Dùng để tính đúng/trễ</div>
+        </label>
+      </div>
+
+      <div class="text-xs text-gray-400 mt-1">Gợi ý: Tăng concurrency để thấy nhiều khung cùng lúc; tăng unknown để mô phỏng khuôn mặt không có trong danh sách.</div>
+    </section>
+
+    <!-- Right: danh sách + thống kê -->
+    <aside class="space-y-4">
+      <div class="rounded-xl bg-gray-900/60 border border-gray-800 p-4 sticky top-6">
+        <h3 class="font-semibold text-lg text-teal-300 mb-2">Danh sách sinh viên (Demo)</h3>
+        <div id="stats" class="text-sm text-gray-300 space-y-2">
+          <div> Tổng: <strong id="totalCount">0</strong> </div>
+          <div> Đã điểm danh: <strong id="attendedCount">0</strong> </div>
+          <div> Chưa điểm danh: <strong id="notCount">0</strong> </div>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-gray-900/60 border border-gray-800 p-3 overflow-y-auto" style="max-height:520px;">
+        <table class="w-full text-sm">
+          <thead class="text-xs text-gray-400 border-b border-gray-800 pb-2">
+            <tr><th class="text-left pb-2">Mã</th><th class="text-left pb-2">Họ tên</th><th class="text-left pb-2">Trạng thái</th></tr>
+          </thead>
+          <tbody id="studentList" class="mt-2"></tbody>
+        </table>
+      </div>
+
+      <div class="rounded-xl bg-gradient-to-br from-blue-950/60 to-gray-900 border border-blue-900/40 p-3 text-xs text-gray-300">
+        <div class="font-semibold mb-1">Mô phỏng nhận diện</div>
+        - Hệ thống **vẽ khung** trên video với tên/confidence. <br>
+        - Chỉ **ghi nhận lần đầu** mặt được xác định (điểm danh 1 lần). <br>
+        - Trạng thái "Đúng giờ" hoặc "Trễ" được xác định từ <em>Thời gian bắt đầu lớp</em>.
+      </div>
+    </aside>
+  </main>
+
+  <section class="w-full max-w-6xl px-6 mt-6">
+    <div class="rounded-xl bg-gray-900/60 border border-gray-800 p-4 text-sm text-gray-300">
+      <strong>Hướng dẫn:</strong> lưu file này, mở bằng trình duyệt, cho phép camera. Nhấn Start để bắt đầu mô phỏng. Export CSV để tải kết quả.
+    </div>
+  </section>
+
+  <footer class="w-full max-w-6xl px-6 mt-6 text-xs text-gray-500">© 2025 Điểm danh AI — Demo</footer>
+
+<script>
+/* ========== Dữ liệu demo ========== */
+/* Bạn có thể mở rộng danh sách này hoặc load từ JSON/CVS */
+const STUDENTS = [
+  { id: 'SV001', name: 'Nguyễn Văn A' },
+  { id: 'SV002', name: 'Trần Thị B' },
+  { id: 'SV003', name: 'Lê Văn C' },
+  { id: 'SV004', name: 'Phạm Thị D' },
+  { id: 'SV005', name: 'Hoàng Văn E' },
+  { id: 'SV006', name: 'Võ Thị F' },
+  { id: 'SV007', name: 'Ngô Văn G' },
+  { id: 'SV008', name: 'Bùi Thị H' },
+  { id: 'SV009', name: 'Đặng Văn I' },
+  { id: 'SV010', name: 'Trần Văn K' }
+];
+
+/* ========== UI refs ========== */
+const video = document.getElementById('webcam');
+const overlay = document.getElementById('overlay');
+const ctx = overlay.getContext('2d');
+
+const btnStart = document.getElementById('btnStart');
+const btnPause = document.getElementById('btnPause');
+const btnReset = document.getElementById('btnReset');
+const btnExport = document.getElementById('btnExport');
+
+const detRange = document.getElementById('detectionInterval');
+const detVal = document.getElementById('detVal');
+const concRange = document.getElementById('concurrency');
+const conVal = document.getElementById('conVal');
+const unkRange = document.getElementById('unknownRate');
+const unkVal = document.getElementById('unkVal');
+const classStartInput = document.getElementById('classStart');
+
+const totalCountEl = document.getElementById('totalCount');
+const attendedCountEl = document.getElementById('attendedCount');
+const notCountEl = document.getElementById('notCount');
+const studentListTbody = document.getElementById('studentList');
+const headerSession = document.getElementById('headerSession');
+
+/* ========== Trạng thái nội bộ ========== */
+let stream = null;
+let detectTimer = null;
+let isRunning = false;
+let recognized = {}; // {id: {time:..., status:..., confidence:...}}
+let startTime = null; // Date object of class start
+
+/* khởi tạo UI / danh sách */
+function initUI() {
+  totalCountEl.textContent = STUDENTS.length;
+  updateStats();
+  studentListTbody.innerHTML = '';
+  for (const s of STUDENTS) {
+    const tr = document.createElement('tr');
+    tr.id = `list-${s.id}`;
+    tr.innerHTML = `
+      <td class="py-2 text-sm">${s.id}</td>
+      <td class="py-2 text-sm">${s.name}</td>
+      <td class="py-2 text-sm text-yellow-300" id="stat-${s.id}">Chưa</td>
+    `;
+    studentListTbody.appendChild(tr);
+  }
+
+  // set default class start to now rounded + 2 minutes
+  const now = new Date();
+  now.setSeconds(0,0);
+  now.setMinutes(now.getMinutes() + 2);
+  classStartInput.value = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  headerSession.textContent = `Môn: Hệ thống thông tin • Lớp: 51K27.1`;
+}
+initUI();
+
+/* sync range labels */
+detVal.textContent = detRange.value;
+detRange.addEventListener('input', ()=> detVal.textContent = detRange.value);
+conVal.textContent = concRange.value; concRange.addEventListener('input', ()=> conVal.textContent = concRange.value);
+unkVal.textContent = unkRange.value; unkRange.addEventListener('input', ()=> unkVal.textContent = unkRange.value);
+
+/* ========== Webcam setup ========== */
+async function startWebcam() {
+  if (stream) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video:{ width:1280, height:720 }, audio:false });
+    video.srcObject = stream;
+    await video.play();
+    // kích canvas đúng tỉ lệ hiển thị
+    overlay.width = video.clientWidth;
+    overlay.height = video.clientHeight;
+  } catch (err) {
+    alert("Không thể mở webcam. Vui lòng cấp quyền camera hoặc thử trình duyệt khác.");
+    console.error(err);
+  }
+}
+
+/* resize canvas khi kích thước thay đổi */
+window.addEventListener('resize', ()=> {
+  if (video && video.clientWidth) {
+    overlay.width = video.clientWidth;
+    overlay.height = video.clientHeight;
+  }
+});
+
+/* ========== Giả lập nhận diện (realistic) ========== */
+/* Ý tưởng:
+   - Mỗi vòng (interval) tạo một số lượng mặt xuất hiện = random theo concurrency %
+   - Mỗi mặt có: id (có thể Unknown), bbox (random), confidence (random)
+   - Nếu id đã được nhận trước đó: không ghi lại (chỉ highlight)
+   - Nếu id mới và không Unknown: ghi lại attendance với timestamp và trạng thái đúng/trễ
+*/
+
+function getClassStartDate() {
+  const v = classStartInput.value;
+  if (!v) return null;
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+
+function computeStatus(ts) {
+  const cls = getClassStartDate();
+  if (!cls) return 'Đúng giờ';
+  const t = new Date(ts);
+  return t <= cls ? 'Đúng giờ' : 'Trễ';
+}
+
+/* trả về mảng các "detections" cho vòng hiện tại */
+function generateDetections() {
+  // concurrency % quyết định số người xuất hiện cùng lúc
+  const concurrencyPct = Number(concRange.value);
+  const poolSize = STUDENTS.length;
+  // expected number = ceil(poolSize * concurrencyPct/100 * random factor)
+  const expected = Math.max(1, Math.round(poolSize * (concurrencyPct/100) * (0.5 + Math.random())));
+
+  const detections = [];
+  const usedIndices = new Set();
+
+  for (let i=0;i<expected;i++){
+    // decide if this detection is Unknown
+    const unknownPct = Number(unkRange.value);
+    const isUnknown = Math.random()*100 < unknownPct;
+
+    if (isUnknown) {
+      // create a fake unknown detection
+      detections.push({
+        id: `Unknown-${Math.floor(Math.random()*1000)}`,
+        label: 'Unknown',
+        confidence: (20 + Math.random()*60).toFixed(0), // 20-80%
+        bbox: randomBBox()
+      });
+      continue;
+    }
+
+    // pick a student not necessarily unique (but prefer non-duplicates)
+    let idx;
+    const trials = 10;
+    for (let t=0;t<trials;t++){
+      idx = Math.floor(Math.random()*poolSize);
+      if (!usedIndices.has(idx)) { usedIndices.add(idx); break; }
+    }
+    const s = STUDENTS[idx];
+    if (!s) continue;
+    detections.push({
+      id: s.id,
+      label: s.name,
+      confidence: (60 + Math.random()*40).toFixed(0), // 60-100%
+      bbox: randomBBox()
+    });
+  }
+
+  return detections;
+}
+
+/* bounding box random within overlay size */
+function randomBBox() {
+  const w = Math.max(80, overlay.width * (0.12 + Math.random()*0.18)); // 12-30% width
+  const h = Math.max(40, overlay.height * (0.06 + Math.random()*0.12));
+  const x = Math.random() * Math.max(0, overlay.width - w);
+  const y = Math.random() * Math.max(0, overlay.height - h);
+  // return normalized coords (x,y,w,h) in pixels for drawing convenience
+  return { x: x, y: y, w: w, h: h };
+}
+
+/* draw detections on canvas */
+function drawDetections(detections) {
+  ctx.clearRect(0,0,overlay.width, overlay.height);
+  for (const d of detections) {
+    const x = d.bbox.x, y = d.bbox.y, w = d.bbox.w, h = d.bbox.h;
+    // color: green if known, red if Unknown
+    const isUnknown = d.label === 'Unknown';
+    ctx.lineWidth = Math.max(2, Math.round(overlay.width/400));
+    ctx.strokeStyle = isUnknown ? '#ff4d4f' : '#22c55e';
+    ctx.fillStyle = isUnknown ? 'rgba(255,77,79,0.12)' : 'rgba(34,197,94,0.08)';
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillRect(x, y, w, 26);
+    // name + confidence
+    ctx.font = `${Math.max(12, Math.round(overlay.width/80))}px Inter, sans-serif`;
+    ctx.fillStyle = isUnknown ? '#ff4d4f' : '#22c55e';
+    ctx.fillText(`${d.label} (${d.confidence}%)`, x + 6, y + 18);
+  }
+}
+
+/* xử lý detections: update bảng và recognized map */
+function handleDetections(detections) {
+  const now = new Date();
+  for (const d of detections) {
+    // if known student and not recognized before => mark attendance
+    if (!d.id.startsWith('Unknown')) {
+      if (!recognized[d.id]) {
+        const ts = new Date();
+        recognized[d.id] = { time: ts.toISOString(), confidence: d.confidence, label: d.label };
+        // update UI row
+        const statEl = document.getElementById(`stat-${d.id}`);
+        if (statEl) {
+          statEl.textContent = computeStatus(ts);
+          statEl.classList.remove('text-yellow-300'); statEl.classList.add('text-green-300');
+        }
+      } else {
+        // already recognized -> we may highlight in UI briefly (no op here)
+      }
+    } else {
+      // Unknown detected - optional: could log but we don't mark attendance
+    }
+  }
+  updateStats();
+}
+
+/* cập nhật các số liệu */
+function updateStats() {
+  const total = STUDENTS.length;
+  const attended = Object.keys(recognized).length;
+  totalCountEl.textContent = total;
+  attendedCountEl.textContent = attended;
+  notCountEl.textContent = total - attended;
+}
+
+/* start / stop detection loop */
+function startRecognitionLoop() {
+  if (isRunning) return;
+  isRunning = true;
+  // parse class start time
+  startTime = getClassStartDate();
+  // initial canvas clear
+  ctx.clearRect(0,0,overlay.width, overlay.height);
+
+  const loop = async () => {
+    if (!isRunning) return;
+    const detections = generateDetections();
+    drawDetections(detections);
+    handleDetections(detections);
+
+    // randomly also draw after a short delay to simulate multi-frame tracking
+    setTimeout(()=> {
+      // fade boxes slightly
+      ctx.globalAlpha = 0.45;
+      drawDetections(detections);
+      ctx.globalAlpha = 1;
+    }, Math.max(120, Number(detRange.value)/4));
+
+    detectTimer = setTimeout(loop, Number(detRange.value));
+  };
+  loop();
+}
+
+function pauseRecognition() {
+  isRunning = false;
+  if (detectTimer) { clearTimeout(detectTimer); detectTimer = null; }
+  // keep the last overlay for user to see
+}
+
+/* reset everything */
+function resetAll() {
+  pauseRecognition();
+  recognized = {};
+  updateStats();
+  // reset UI rows
+  for (const s of STUDENTS) {
+    const statEl = document.getElementById(`stat-${s.id}`);
+    if (statEl) {
+      statEl.textContent = 'Chưa';
+      statEl.classList.remove('text-green-300');
+      statEl.classList.add('text-yellow-300');
+    }
+  }
+  ctx.clearRect(0,0,overlay.width, overlay.height);
+  btnStart.disabled = false;
+  btnStart.textContent = 'Start';
+}
+
+/* export CSV */
+function exportCSV() {
+  const header = ['Mã SV','Họ tên','Trạng thái','Thời gian điểm danh','Confidence'];
+  const lines = [header.join(',')];
+  for (const s of STUDENTS) {
+    const rec = recognized[s.id];
+    const status = rec ? computeStatus(rec.time) : 'Chưa';
+    const time = rec ? (new Date(rec.time)).toLocaleString() : '';
+    const conf = rec ? rec.confidence : '';
+    lines.push([`"${s.id}"`, `"${s.name}"`, `"${status}"`, `"${time}"`, `"${conf}"`].join(','));
+  }
+  const csv = lines.join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'diem_danh_demo_realistic.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/* helper: class start */
+function getClassStartDate() {
+  const v = classStartInput.value;
+  if (!v) return null;
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+
+/* ========== Event bindings ========== */
+btnStart.addEventListener('click', async () => {
+  btnStart.disabled = true;
+  btnStart.textContent = 'Khởi động camera...';
+  await startWebcam();
+  // ensure overlay matches
+  overlay.width = video.clientWidth;
+  overlay.height = video.clientHeight;
+  // small delay then start loop
+  setTimeout(()=> {
+    btnStart.textContent = 'Running';
+    startRecognitionLoop();
+  }, 600);
+});
+
+btnPause.addEventListener('click', ()=> {
+  if (isRunning) {
+    pauseRecognition();
+    btnPause.innerHTML = '<i class="fa-solid fa-play"></i> Resume';
+    btnStart.disabled = false;
+    btnStart.textContent = 'Resume';
+  } else {
+    // resume
+    btnPause.innerHTML = '<i class="fa-solid fa-pause"></i> Pause';
+    btnStart.disabled = true;
+    startRecognitionLoop();
+  }
+});
+
+btnReset.addEventListener('click', ()=> {
+  if (confirm('Bạn có chắc muốn reset toàn bộ kết quả demo?')) {
+    resetAll();
+  }
+});
+
+btnExport.addEventListener('click', exportCSV);
+
+/* init: ensure overlay size if webcam auto-start fails */
+window.addEventListener('load', ()=> {
+  // populate header counts
+  initUI();
+  // try to set canvas size to something reasonable
+  overlay.width = 720;
+  overlay.height = 405;
+});
+</script>
+</body>
+</html>
